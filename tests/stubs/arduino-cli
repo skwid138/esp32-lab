@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Test stub for arduino-cli. Records its arguments; emulates the few
+# subcommands the scripts use. Never touches a device or the network.
+set -uo pipefail
+printf '%s\n' "$*" >>"${STUB_LOG:-/dev/null}"
+args=("$@")
+sub=""
+i=0
+while [[ $i -lt ${#args[@]} ]]; do
+  case "${args[$i]}" in
+    --config-file) i=$((i + 2)) ;;
+    --no-color) i=$((i + 1)) ;;
+    *)
+      sub="${args[$i]}"
+      break
+      ;;
+  esac
+done
+case "$sub" in
+  core)
+    case "${args[$((i + 1))]}" in
+      update-index) echo "index updated" ;;
+      search)
+        default_search='{"platforms":[{"id":"esp32:esp32","releases":{"3.3.1":{}}}]}'
+        printf '%s\n' "${STUB_SEARCH_JSON:-$default_search}"
+        ;;
+      install) echo "installed" ;;
+      list) echo '{"platforms":[{"id":"esp32:esp32","installed_version":"3.3.1"}]}' ;;
+    esac
+    ;;
+  monitor)
+    echo "READY token=ERASE-TEST-PARTITIONS"
+    while IFS= read -r line; do echo "GOT $line"; done
+    ;;
+  *) echo "stub: $sub" ;;
+esac
