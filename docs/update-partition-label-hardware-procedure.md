@@ -129,6 +129,8 @@ Copy the text for one step, filling in the variant. Approve one step at a time.
 
 Each variant's evidence goes in `private/evidence/update-partition-label/<variant>/`. That covers upload log, boot and run captures, read-backs and the sanitized `summary.json`.
 
+> **Capture noise:** right after a reset the ESP32-S3 ROM can emit a few bytes at another baud rate, which may land on the same line as the sketch's first `INFO` (or `RUN_START`) line. The checks therefore match `INFO sketch=` and `RUN_START` anywhere in the line, and read captures in text mode (`LC_ALL=C grep -a`).
+
 ### 1. `core-3.3.1`: control: last release that honours the label
 
 > **Version exception (owner-accepted, 2026-12-04):** Espressif's 3.3.1 release declares its runtime version as 3.3.0 (`cores/esp32/esp_arduino_version.h` at upstream tag `3.3.1` sets `ESP_ARDUINO_VERSION_PATCH 0`, while the package's `platform.txt` says `version=3.3.1`). The sketch prints the runtime macro, so a correct 3.3.1 run reports `core=3.3.0`. Evidence records the installed package version (3.3.1) and the runtime-reported version (3.3.0) separately; the control is not rebuilt or patched to change its metadata. 3.3.2, 3.3.13 and 4.0.0 report their own versions.
@@ -182,7 +184,7 @@ echo UPLOAD-OK
 
 ```sh
 test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/boot.txt" --seconds 20
-LC_ALL=C grep -a -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/boot.txt"
+LC_ALL=C grep -a -E 'INFO sketch=|^PART |^READY |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/boot.txt"
 ```
 
 Proceed only if all of these hold:
@@ -195,7 +197,7 @@ Proceed only if all of these hold:
 
 ```sh
 "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/run.txt" --seconds 120 --send-run-token
-LC_ALL=C grep -a -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/run.txt"
+LC_ALL=C grep -a -E 'RUN_START |^RESULT |^STATE |^DONE |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/run.txt"
 ```
 
 **V-core-3.3.1: read-back and verification** (owner, read-only):
@@ -259,7 +261,7 @@ echo UPLOAD-OK
 
 ```sh
 test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/boot.txt" --seconds 20
-LC_ALL=C grep -a -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/boot.txt"
+LC_ALL=C grep -a -E 'INFO sketch=|^PART |^READY |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/boot.txt"
 ```
 
 Proceed only if all of these hold:
@@ -272,7 +274,7 @@ Proceed only if all of these hold:
 
 ```sh
 "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/run.txt" --seconds 120 --send-run-token
-LC_ALL=C grep -a -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/run.txt"
+LC_ALL=C grep -a -E 'RUN_START |^RESULT |^STATE |^DONE |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/run.txt"
 ```
 
 **V-core-3.3.2: read-back and verification** (owner, read-only):
@@ -336,7 +338,7 @@ echo UPLOAD-OK
 
 ```sh
 test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/boot.txt" --seconds 20
-LC_ALL=C grep -a -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/boot.txt"
+LC_ALL=C grep -a -E 'INFO sketch=|^PART |^READY |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/boot.txt"
 ```
 
 Proceed only if all of these hold:
@@ -349,7 +351,7 @@ Proceed only if all of these hold:
 
 ```sh
 "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/run.txt" --seconds 120 --send-run-token
-LC_ALL=C grep -a -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/run.txt"
+LC_ALL=C grep -a -E 'RUN_START |^RESULT |^STATE |^DONE |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/run.txt"
 ```
 
 **V-core-3.3.13: read-back and verification** (owner, read-only):
@@ -413,7 +415,7 @@ echo UPLOAD-OK
 
 ```sh
 test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/boot.txt" --seconds 20
-LC_ALL=C grep -a -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/boot.txt"
+LC_ALL=C grep -a -E 'INFO sketch=|^PART |^READY |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/boot.txt"
 ```
 
 Proceed only if all of these hold:
@@ -426,7 +428,7 @@ Proceed only if all of these hold:
 
 ```sh
 "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/run.txt" --seconds 120 --send-run-token
-LC_ALL=C grep -a -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/run.txt"
+LC_ALL=C grep -a -E 'RUN_START |^RESULT |^STATE |^DONE |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/run.txt"
 ```
 
 **V-patched-3.3.13: read-back and verification** (owner, read-only):
@@ -490,7 +492,7 @@ echo UPLOAD-OK
 
 ```sh
 test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/boot.txt" --seconds 20
-LC_ALL=C grep -a -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/boot.txt"
+LC_ALL=C grep -a -E 'INFO sketch=|^PART |^READY |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/boot.txt"
 ```
 
 Proceed only if all of these hold:
@@ -503,7 +505,7 @@ Proceed only if all of these hold:
 
 ```sh
 "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/run.txt" --seconds 120 --send-run-token
-LC_ALL=C grep -a -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/run.txt"
+LC_ALL=C grep -a -E 'RUN_START |^RESULT |^STATE |^DONE |SETUP_FAIL' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/run.txt"
 ```
 
 **V-core-4.0.0: read-back and verification** (owner, read-only):
