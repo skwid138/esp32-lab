@@ -82,6 +82,7 @@ Sketch sources SHA-256 (`cat *.ino *.h partitions.csv`): `b33cc2e22df952a62962fd
 | patched-3.3.13 | bootloader | 20,000 | `ac49562618058b86de5cb847ad0820731140d10ebb28753d3387a6849c90121b` |
 | patched-3.3.13 | app | 306,336 | `34c88adb0c19d9d94463e4288515a83784c9808092e04ea8c71d28de3a7cd215` |
 | all | partition table | 3,072 | `746955f95404d2dbf927a7d5c8ba7e2ce3980402c6d7e7dc27a625f780499e53` |
+| all | installed core's `tools/partitions/boot_app0.bin` (each platform's own copy; all five identical) | 8,192 | `f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0` |
 
 Section sizes (text / data, bytes):
 
@@ -96,7 +97,35 @@ Section sizes (text / data, bytes):
 - Every app fits the test layout's 0x180000 `factory` partition.
 - No compiler warnings point at the sketch's files (`-Wall -Wextra`). The 3.3.2 build shows `-Wmissing-field-initializers` warnings from upstream IDF headers.
 
-Upload directories hold a `SHA256SUMS` of the three files an upload writes. `boot_app0.bin` comes from the platform's `tools/partitions/`.
+Each upload directory holds a `SHA256SUMS` of all four images the upload writes, by absolute path. That includes the platform's `boot_app0.bin`, which the uploader reads in place, not from the upload directory. `build/<env>/upload-recipe.json` records the resolved recipe. The U blocks in the hardware procedure embed the same four SHA-256 values, and `tests/test_owner_upload_blocks.py` checks them against the build when `build/` exists.
+
+## Upload recipe (resolved per core)
+
+**How it was resolved** [V, 2026-12-04]:
+- For each environment, `scripts/build-matrix.sh` runs `arduino-cli compile --show-properties=expanded`, with the same isolated config and FQBN and `--build-path` set to the upload directory. `arduino-cli upload --input-dir` sets `build.path` to that directory too [I, arduino-cli behaviour; not exercised against a device].
+- This resolves the recipe from that core's own `platform.txt` and `boards.txt`. `--show-properties` was checked not to modify the directory.
+- `scripts/upload_recipe.py` expands the tool pattern and lists every write.
+
+| Environment | Uploader chain | esptool | Images (offset ← file) |
+|---|---|---|---|
+| core-3.3.1 | `esptool` directly | 5.1.0 (bundled) | 0x0 ← build bootloader; 0x8000 ← build table; 0xE000 ← `3.3.1/tools/partitions/boot_app0.bin`; 0x10000 ← build app |
+| core-3.3.2 | `esptool` directly | 5.1.0 | same four, with 3.3.2's `boot_app0.bin` |
+| core-3.3.13 | `python3 tools/flasher.py --esptool … --build-dir <upload dir>` then esptool | 5.3.1 | same four, with 3.3.13's `boot_app0.bin` |
+| core-4.0.0 | `flasher.py` then esptool | 5.3.1 | same four, with 4.0.0's `boot_app0.bin` |
+| patched-3.3.13 | the worktree's `flasher.py` then core-3.3.13's esptool (via `platform.local.txt`) | 5.3.1 | same four, with the worktree's `boot_app0.bin` |
+
+**Shared by every core:**
+- `--chip esp32s3 --port <port> --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep`;
+- `upload.erase_cmd` empty, so there is no chip erase;
+- `upload.flags` and `upload.extra_flags` empty;
+- no unresolved placeholders.
+
+**Differences between cores:**
+- the uploader chain: `flasher.py` from 3.3.13 on. It adds `--diff-with` fast reflash when `*_flashed.bin` references exist in the upload directory, which the U blocks delete first;
+- the esptool version;
+- the bootloader image.
+
+`boot_app0.bin` is byte-identical across all five platforms.
 
 ## Reproduce
 
@@ -118,4 +147,5 @@ Notes:
 ## Limitations
 
 - **Machine-specific checksums.** They are reproducible on this machine with these paths. A different checkout or cache path may change the binaries, since absolute source paths are embedded [I].
-- **`arduino-cli upload` not exercised.** It was not run against a device. A preview attempt with an `echo` recipe failed at port lookup: arduino-cli 1.6 resolves port metadata through serial discovery even with `-l serial`. That attempt enumerated the system's serial ports but opened none. The upload command in the procedure is derived from the resolved build properties.
+- **`arduino-cli upload` not exercised.** It was not run against a device; the recipe above is resolved from properties, not observed.
+- **Earlier preview attempt.** An attempt to preview it with an `echo` recipe failed at port lookup: arduino-cli 1.6 resolves port metadata through serial discovery even with `-l serial`. It enumerated the system's serial ports but opened none, and it has not been repeated.

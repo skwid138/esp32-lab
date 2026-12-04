@@ -125,20 +125,39 @@ build_one() {
       --argjson size "$(size_of "$f")" '. + [{file: $f, size: $size, sha256: $sha}]')"
   done
 
-  # Checksums of exactly what an upload writes from this directory.
-  (cd "$upload" && shasum -a 256 "$name.ino.bootloader.bin" "$name.ino.partitions.bin" "$name.ino.bin" >SHA256SUMS) ||
-    die "cannot write $upload/SHA256SUMS"
+  # The effective upload recipe, resolved by arduino-cli from this core's
+  # platform.txt and boards.txt with the same config, FQBN and build path that
+  # `upload --input-dir "$upload"` uses. SHA256SUMS lists every image it
+  # writes by absolute path, including the platform's boot_app0.bin.
+  local recipe recipe_ok=1
+  rm -f "$upload/SHA256SUMS"
+  if "$SCRIPT_DIR/toolchain.sh" cli "$env" -- compile --fqbn "$fqbn" --show-properties=expanded \
+    --build-path "$upload" "$sketch" >"$logs/upload-properties.txt" 2>"$logs/upload-properties.stderr"; then
+    recipe="$(python3 "$SCRIPT_DIR/upload_recipe.py" "$logs/upload-properties.txt" --sums-out "$upload/SHA256SUMS")"
+    recipe_ok=$?
+  fi
+  [[ -n "${recipe:-}" ]] || recipe='{"ok": false, "images": [], "problems": ["show-properties failed"]}'
+  printf '%s\n' "$recipe" >"$logs/upload-recipe.json"
+  # Exactly the four images, with the three build outputs taken from $upload.
+  if [[ "$(printf '%s' "$recipe" | jq -r --arg up "$upload/$name.ino" '
+    [.images[] | .offset] == ["0x0", "0x8000", "0xe000", "0x10000"]
+    and .images[0].path == ($up + ".bootloader.bin")
+    and .images[1].path == ($up + ".partitions.bin")
+    and .images[3].path == ($up + ".bin")
+    and (.images[2].path | endswith("/tools/partitions/boot_app0.bin"))')" != "true" ]]; then
+    recipe_ok=1
+  fi
 
   printf '%s' "$json" | jq --arg env "$env" --arg fqbn "$fqbn" --arg upload "$upload" \
     --argjson artifacts "$artifacts" --argjson table "$table_check" --argjson table_ok "$table_ok" \
     --argjson sketch_warnings "${sketch_warnings:-0}" --arg updater_src "$updater_src" \
     --arg updater_sha "$updater_sha" --arg updater_obj_sha "$updater_obj_sha" --argjson label_lookups "${label_lookups:--1}" \
     --argjson void_label "$void_label" --argjson app_size "$app_size" --arg factory_size "$factory_size" \
-    --argjson app_fits "$app_fits" '
+    --argjson app_fits "$app_fits" --argjson recipe "$recipe" --argjson recipe_ok "$recipe_ok" '
     {
       env: $env,
       fqbn: $fqbn,
-      ok: ($table_ok == 0 and $app_fits),
+      ok: ($table_ok == 0 and $app_fits and $recipe_ok == 0),
       upload_dir: $upload,
       board_platform: (.builder_result.board_platform // .board_platform),
       build_platform: (.builder_result.build_platform // .build_platform),
@@ -146,10 +165,12 @@ build_one() {
       sketch_warnings: $sketch_warnings,
       updater: {source: $updater_src, sha256: $updater_sha, object_sha256: $updater_obj_sha, fs_lookups_passing_label: $label_lookups, void_label: $void_label},
       app: {size: $app_size, factory_partition_size: $factory_size, fits: $app_fits},
+      upload_recipe: ($recipe | {ok, uses_flasher_wrapper, esptool, chip, baud, before, after, erase_all, compressed,
+        flash_mode, flash_freq, flash_size, problems, images: [.images[] | {offset, path, size, sha256}]}),
       partition_table: {ok: $table.ok, identical_to_csv: $table.compare.identical_entries, md5_ok: $table.md5_ok, errors: $table.errors},
       artifacts: $artifacts
     }'
-  [[ $table_ok -eq 0 && "$app_fits" == true ]]
+  [[ $table_ok -eq 0 && "$app_fits" == true && $recipe_ok -eq 0 ]]
 }
 
 main() {
