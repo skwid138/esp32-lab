@@ -160,10 +160,19 @@ printf '%s  %s\n' \
   f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-3.3.1/data/packages/esp32/hardware/esp32/3.3.1/tools/partitions/boot_app0.bin" \
   7a637adf06f2a389d5b1e7d76eb23cac3df5091208e5e4b839416eec1db40173 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bin" \
   | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
-mkdir -p "$evidence"
-rm -f "$evidence/UPLOAD-OK"
-find "$upload_dir" -name '*_flashed.bin' -delete
-( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+mkdir -p "$evidence" || { echo "STOP: cannot create the evidence folder"; exit 1; }
+rm -f "$evidence/UPLOAD-OK" || { echo "STOP: cannot remove the stale UPLOAD-OK marker"; exit 1; }
+[[ ! -e "$evidence/UPLOAD-OK" ]] || { echo "STOP: a stale UPLOAD-OK marker is still present"; exit 1; }
+find "$upload_dir" -name '*_flashed.bin' -delete || { echo "STOP: cannot remove the fast-reflash reference files"; exit 1; }
+[[ -z "$(find "$upload_dir" -name '*_flashed.bin' -print)" ]] || { echo "STOP: fast-reflash reference files remain"; exit 1; }
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" \
+  upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" \
+  --input-dir "$upload_dir" \
+  -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" \
+  -p /dev/cu.usbserial-0001 -v 2>&1 \
+  | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) || { echo "STOP: the upload failed; do not continue"; exit 1; }
+date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" || { echo "STOP: cannot write the UPLOAD-OK marker"; exit 1; }
+echo UPLOAD-OK
 )
 ```
 
@@ -228,10 +237,19 @@ printf '%s  %s\n' \
   f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-3.3.2/data/packages/esp32/hardware/esp32/3.3.2/tools/partitions/boot_app0.bin" \
   b645f32578a25dd519d5f1bf2727be97f404204e445b72faf29f8ef6723f0b63 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bin" \
   | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
-mkdir -p "$evidence"
-rm -f "$evidence/UPLOAD-OK"
-find "$upload_dir" -name '*_flashed.bin' -delete
-( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+mkdir -p "$evidence" || { echo "STOP: cannot create the evidence folder"; exit 1; }
+rm -f "$evidence/UPLOAD-OK" || { echo "STOP: cannot remove the stale UPLOAD-OK marker"; exit 1; }
+[[ ! -e "$evidence/UPLOAD-OK" ]] || { echo "STOP: a stale UPLOAD-OK marker is still present"; exit 1; }
+find "$upload_dir" -name '*_flashed.bin' -delete || { echo "STOP: cannot remove the fast-reflash reference files"; exit 1; }
+[[ -z "$(find "$upload_dir" -name '*_flashed.bin' -print)" ]] || { echo "STOP: fast-reflash reference files remain"; exit 1; }
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" \
+  upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" \
+  --input-dir "$upload_dir" \
+  -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" \
+  -p /dev/cu.usbserial-0001 -v 2>&1 \
+  | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) || { echo "STOP: the upload failed; do not continue"; exit 1; }
+date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" || { echo "STOP: cannot write the UPLOAD-OK marker"; exit 1; }
+echo UPLOAD-OK
 )
 ```
 
@@ -296,10 +314,19 @@ printf '%s  %s\n' \
   f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-3.3.13/data/packages/esp32/hardware/esp32/3.3.13/tools/partitions/boot_app0.bin" \
   cb5bfe2b99c52133bc17d9e777bcabd69f3657c9bbdc509674c5e2c3204b95df "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bin" \
   | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
-mkdir -p "$evidence"
-rm -f "$evidence/UPLOAD-OK"
-find "$upload_dir" -name '*_flashed.bin' -delete
-( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+mkdir -p "$evidence" || { echo "STOP: cannot create the evidence folder"; exit 1; }
+rm -f "$evidence/UPLOAD-OK" || { echo "STOP: cannot remove the stale UPLOAD-OK marker"; exit 1; }
+[[ ! -e "$evidence/UPLOAD-OK" ]] || { echo "STOP: a stale UPLOAD-OK marker is still present"; exit 1; }
+find "$upload_dir" -name '*_flashed.bin' -delete || { echo "STOP: cannot remove the fast-reflash reference files"; exit 1; }
+[[ -z "$(find "$upload_dir" -name '*_flashed.bin' -print)" ]] || { echo "STOP: fast-reflash reference files remain"; exit 1; }
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" \
+  upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" \
+  --input-dir "$upload_dir" \
+  -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" \
+  -p /dev/cu.usbserial-0001 -v 2>&1 \
+  | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) || { echo "STOP: the upload failed; do not continue"; exit 1; }
+date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" || { echo "STOP: cannot write the UPLOAD-OK marker"; exit 1; }
+echo UPLOAD-OK
 )
 ```
 
@@ -364,10 +391,19 @@ printf '%s  %s\n' \
   f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/user/hardware/espressif/esp32/tools/partitions/boot_app0.bin" \
   34c88adb0c19d9d94463e4288515a83784c9808092e04ea8c71d28de3a7cd215 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bin" \
   | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
-mkdir -p "$evidence"
-rm -f "$evidence/UPLOAD-OK"
-find "$upload_dir" -name '*_flashed.bin' -delete
-( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "espressif:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+mkdir -p "$evidence" || { echo "STOP: cannot create the evidence folder"; exit 1; }
+rm -f "$evidence/UPLOAD-OK" || { echo "STOP: cannot remove the stale UPLOAD-OK marker"; exit 1; }
+[[ ! -e "$evidence/UPLOAD-OK" ]] || { echo "STOP: a stale UPLOAD-OK marker is still present"; exit 1; }
+find "$upload_dir" -name '*_flashed.bin' -delete || { echo "STOP: cannot remove the fast-reflash reference files"; exit 1; }
+[[ -z "$(find "$upload_dir" -name '*_flashed.bin' -print)" ]] || { echo "STOP: fast-reflash reference files remain"; exit 1; }
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" \
+  upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" \
+  --input-dir "$upload_dir" \
+  -b "espressif:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" \
+  -p /dev/cu.usbserial-0001 -v 2>&1 \
+  | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) || { echo "STOP: the upload failed; do not continue"; exit 1; }
+date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" || { echo "STOP: cannot write the UPLOAD-OK marker"; exit 1; }
+echo UPLOAD-OK
 )
 ```
 
@@ -432,10 +468,19 @@ printf '%s  %s\n' \
   f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-4.0.0/data/packages/esp32/hardware/esp32/4.0.0/tools/partitions/boot_app0.bin" \
   10293494e88083f69367e3f0619ea0fbc4a2ebf731ea88b3c2d9c219f1f0b202 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bin" \
   | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
-mkdir -p "$evidence"
-rm -f "$evidence/UPLOAD-OK"
-find "$upload_dir" -name '*_flashed.bin' -delete
-( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+mkdir -p "$evidence" || { echo "STOP: cannot create the evidence folder"; exit 1; }
+rm -f "$evidence/UPLOAD-OK" || { echo "STOP: cannot remove the stale UPLOAD-OK marker"; exit 1; }
+[[ ! -e "$evidence/UPLOAD-OK" ]] || { echo "STOP: a stale UPLOAD-OK marker is still present"; exit 1; }
+find "$upload_dir" -name '*_flashed.bin' -delete || { echo "STOP: cannot remove the fast-reflash reference files"; exit 1; }
+[[ -z "$(find "$upload_dir" -name '*_flashed.bin' -print)" ]] || { echo "STOP: fast-reflash reference files remain"; exit 1; }
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" \
+  upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" \
+  --input-dir "$upload_dir" \
+  -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" \
+  -p /dev/cu.usbserial-0001 -v 2>&1 \
+  | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) || { echo "STOP: the upload failed; do not continue"; exit 1; }
+date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" || { echo "STOP: cannot write the UPLOAD-OK marker"; exit 1; }
+echo UPLOAD-OK
 )
 ```
 
