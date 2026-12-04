@@ -34,10 +34,13 @@ A private verified full-flash backup exists; its path and digest are in private 
 | spiffs | data/spiffs | 0x300000 | 0x100000 |
 | (unallocated) | | 0x400000 | 0x400000 |
 
-**What an upload changes:**
-- esptool erases and rewrites only the 4 KiB sectors it writes: bootloader at 0x0, partition table at 0x8000, `boot_app0.bin` at 0xE000 (over Meshtastic's otadata), app at 0x10000 (over the start of Meshtastic's app).
-- There is no chip erase (`EraseFlash=none`).
-- Meshtastic stops booting until the restore. Its `spiffs` data at 0x300000 and the unallocated area are not touched.
+**What an upload changes.** The official uploader is `arduino-cli upload`, with each core's own recipe resolved from its `platform.txt` and `boards.txt` (PROVENANCE.md, "Upload recipe"). It writes four images, and esptool erases and rewrites only the 4 KiB sectors they cover:
+- the build's bootloader at 0x0;
+- the build's partition table at 0x8000;
+- the installed core's `tools/partitions/boot_app0.bin` at 0xE000 (over Meshtastic's otadata);
+- the build's app at 0x10000 (over the start of Meshtastic's app).
+
+There is no chip erase (`EraseFlash=none`). Meshtastic stops booting until the restore. Its `spiffs` data at 0x300000 and the unallocated area are not touched.
 
 **What the sketch changes at runtime:**
 - **At every boot** the Arduino core initialises the `nvs` partition (0x9000–0xDFFF, the same place as Meshtastic's). If that NVS data has an incompatible format, the core erases and reformats it [V source: `initArduino()` in `cores/esp32/esp32-hal-misc.c`, 3.3.1 and 4.0.0]. This happens at the first boot after the first upload, so it is part of approval U.
@@ -58,7 +61,7 @@ A private verified full-flash backup exists; its path and digest are in private 
    ls /dev/cu.usbserial-*
    ```
 
-2. Identify the board, read-only. Check the chip, revision, flash ID (`c8`/`4017`, 8 MB) and that the MAC matches the private record. Keep the MAC out of tracked files:
+2. Identify the board, read-only: chip, revision, flash ID (`c8`/`4017`, 8 MB). Each U block repeats the port check and also compares the board's MAC with the backup's `mac.txt` through a variable, so no MAC is printed or tracked:
 
    ```sh
    esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 flash-id
@@ -98,10 +101,15 @@ Copy the text for one step, filling in the variant. Approve one step at a time.
 
 **U-`<variant>` (upload):**
 
-> I approve upload U-`<variant>`: write the update_label_repro build for `<variant>` to the Heltec WiFi LoRa 32 V3 on `/dev/cu.usbserial-0001` with `arduino-cli upload` at 230400 baud (or the listed esptool fallback, which writes the same four images). It erases and rewrites:
+> I approve upload U-`<variant>`: run the U block for `<variant>`. It stops before writing unless:
+> - exactly one USB-UART (`/dev/cu.usbserial-0001`) is present;
+> - the board's MAC matches the backup record;
+> - all four upload artifacts match their recorded SHA-256.
+>
+> Then the official `arduino-cli upload` writes the update_label_repro build to the Heltec WiFi LoRa 32 V3 at 230400 baud. It erases and rewrites:
 > - the bootloader sectors from 0x0000;
 > - the partition table at 0x8000–0x8FFF, replacing Meshtastic's table with the test layout;
-> - 0xE000–0xFFFF (`boot_app0`, over Meshtastic's otadata);
+> - 0xE000–0xFFFF (the core's `boot_app0.bin`, over Meshtastic's otadata);
 > - the application sectors from 0x10000 up to the end listed for this variant.
 >
 > There is no chip erase. The board then resets into the sketch. At boot the Arduino core may erase and reformat the `nvs` partition (0x9000–0xDFFF). The sketch prints `READY` and erases nothing else until the run token is sent. Meshtastic will not boot until restored from the private backup.
@@ -126,36 +134,43 @@ Each variant's evidence goes in `private/evidence/update-partition-label/<varian
 | | |
 |---|---|
 | FQBN | `esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400` |
-| Upload writes | bootloader 0x0000–0x4FFF, table 0x8000–0x8FFF, `boot_app0` 0xE000–0xFFFF, app 0x10000–0x5FFFF (326,480 B) |
-| App SHA-256 | `7a637adf06f2a389d5b1e7d76eb23cac3df5091208e5e4b839416eec1db40173` |
+| Upload recipe (resolved) | esptool 5.1.0, esptool called directly; `--chip esp32s3 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep`; no chip erase |
+| Writes | 0x0 bootloader 20,224 B → 0x0000–0x4FFF; 0x8000 table 3,072 B → 0x8000–0x8FFF; 0xE000 `boot_app0.bin` 8,192 B → 0xE000–0xFFFF; 0x10000 app 326,480 B → 0x10000–0x5FFFF |
 | Expected `DONE` | `ran=8 skipped=3 pass=5 fail=3 aborted=0` |
 | Expected read-back | `second` holds `case11`; the other three test partitions erased |
 
-**U-core-3.3.1: upload.** Owner approval required. Host preparation (no device):
+**U-core-3.3.1: upload.** Owner approval required. The block stops before writing if the port, the board's MAC or any of the four artifacts doesn't match, and prints `UPLOAD-OK` only if the uploader succeeded. Replace the `mac_file` placeholder with the private backup's `mac.txt`:
 
 ```sh
-mkdir -p "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1"
-cd "$HOME/code/esp32-lab/build/core-3.3.1/upload" && shasum -a 256 -c SHA256SUMS
-find "$HOME/code/esp32-lab/build/core-3.3.1/upload" -name '*_flashed.bin' -delete
-ls /dev/cu.usbserial-*
+(
+umask 077
+evidence="$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1"
+upload_dir="$HOME/code/esp32-lab/build/core-3.3.1/upload"
+mac_file="/ABSOLUTE/PATH/TO/PRIVATE/BACKUP/mac.txt"
+ports=( /dev/cu.usbserial-*(N) )
+if [[ ${#ports} -ne 1 || "$ports[1]" != /dev/cu.usbserial-0001 ]]; then echo "STOP: expected exactly one USB-UART, /dev/cu.usbserial-0001"; exit 1; fi
+echo "port ok: /dev/cu.usbserial-0001"
+expected_mac="$(grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' "$mac_file" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+device_macs="$(esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 --after hard-reset read-mac 2>&1 | grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' | tr '[:upper:]' '[:lower:]' | sort -u)"
+if [[ -z "$expected_mac" ]] || ! grep -Fqx "$expected_mac" <<< "$device_macs"; then echo "STOP: board MAC does not match the backup record"; exit 1; fi
+echo "MAC matches the backup record"
+printf '%s  %s\n' \
+  f0733191bf618ec796115ecc378b5311264723f3d0a3650fd098e386ffd6531b "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bootloader.bin" \
+  746955f95404d2dbf927a7d5c8ba7e2ce3980402c6d7e7dc27a625f780499e53 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.partitions.bin" \
+  f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-3.3.1/data/packages/esp32/hardware/esp32/3.3.1/tools/partitions/boot_app0.bin" \
+  7a637adf06f2a389d5b1e7d76eb23cac3df5091208e5e4b839416eec1db40173 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bin" \
+  | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
+mkdir -p "$evidence"
+rm -f "$evidence/UPLOAD-OK"
+find "$upload_dir" -name '*_flashed.bin' -delete
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+)
 ```
 
-The device write:
+**B-core-3.3.1: boot check** (owner, read-only for flash). Runs only after `UPLOAD-OK`. Start it, then press RST once within 5 seconds:
 
 ```sh
-arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$HOME/code/esp32-lab/build/core-3.3.1/upload" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/upload.txt"
-```
-
-Fallback with identical writes, if `arduino-cli upload` rejects the input directory. It is the esptool command the upload recipe resolves to, minus the 3.3.13+ fast-reflash wrapper:
-
-```sh
-"$HOME/.cache/esp32-lab/arduino/core-3.3.1/data/packages/esp32/tools/esptool_py/5.1.0/esptool" --chip esp32s3 --port /dev/cu.usbserial-0001 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep 0x0 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-3.3.1/data/packages/esp32/hardware/esp32/3.3.1/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bin"
-```
-
-**B-core-3.3.1: boot check** (owner, read-only for flash). Start the capture, then press RST once within 5 seconds:
-
-```sh
-"$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/boot.txt" --seconds 20
+test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.1/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/boot.txt" --seconds 20
 grep -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/boot.txt"
 ```
 
@@ -177,7 +192,7 @@ grep -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/
 ```sh
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x190000 0x40000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/region.bin"
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x8000 0x1000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/table.bin"
-esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.partitions.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bin"
+esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-3.3.1/data/packages/esp32/hardware/esp32/3.3.1/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.bin"
 python3 "$HOME/code/esp32-lab/scripts/verify_readback.py" --table "$HOME/code/esp32-lab/build/core-3.3.1/upload/update_label_repro.ino.partitions.bin" --dump "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/region.bin" --dump-offset 0x190000 --log "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/run.txt" --device-table "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/table.bin" --expect-core 3.3.1
 python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/run.txt" > "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.1/summary.json"
 ```
@@ -187,36 +202,43 @@ python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab
 | | |
 |---|---|
 | FQBN | `esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400` |
-| Upload writes | bootloader 0x0000–0x4FFF, table 0x8000–0x8FFF, `boot_app0` 0xE000–0xFFFF, app 0x10000–0x5BFFF (308,400 B) |
-| App SHA-256 | `b645f32578a25dd519d5f1bf2727be97f404204e445b72faf29f8ef6723f0b63` |
+| Upload recipe (resolved) | esptool 5.1.0, esptool called directly; `--chip esp32s3 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep`; no chip erase |
+| Writes | 0x0 bootloader 20,224 B → 0x0000–0x4FFF; 0x8000 table 3,072 B → 0x8000–0x8FFF; 0xE000 `boot_app0.bin` 8,192 B → 0xE000–0xFFFF; 0x10000 app 308,400 B → 0x10000–0x5BFFF |
 | Expected `DONE` | `ran=11 skipped=0 pass=4 fail=7 aborted=0` |
 | Expected read-back | `first` holds `case11`; the other three test partitions erased |
 
-**U-core-3.3.2: upload.** Owner approval required. Host preparation (no device):
+**U-core-3.3.2: upload.** Owner approval required. The block stops before writing if the port, the board's MAC or any of the four artifacts doesn't match, and prints `UPLOAD-OK` only if the uploader succeeded. Replace the `mac_file` placeholder with the private backup's `mac.txt`:
 
 ```sh
-mkdir -p "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2"
-cd "$HOME/code/esp32-lab/build/core-3.3.2/upload" && shasum -a 256 -c SHA256SUMS
-find "$HOME/code/esp32-lab/build/core-3.3.2/upload" -name '*_flashed.bin' -delete
-ls /dev/cu.usbserial-*
+(
+umask 077
+evidence="$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2"
+upload_dir="$HOME/code/esp32-lab/build/core-3.3.2/upload"
+mac_file="/ABSOLUTE/PATH/TO/PRIVATE/BACKUP/mac.txt"
+ports=( /dev/cu.usbserial-*(N) )
+if [[ ${#ports} -ne 1 || "$ports[1]" != /dev/cu.usbserial-0001 ]]; then echo "STOP: expected exactly one USB-UART, /dev/cu.usbserial-0001"; exit 1; fi
+echo "port ok: /dev/cu.usbserial-0001"
+expected_mac="$(grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' "$mac_file" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+device_macs="$(esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 --after hard-reset read-mac 2>&1 | grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' | tr '[:upper:]' '[:lower:]' | sort -u)"
+if [[ -z "$expected_mac" ]] || ! grep -Fqx "$expected_mac" <<< "$device_macs"; then echo "STOP: board MAC does not match the backup record"; exit 1; fi
+echo "MAC matches the backup record"
+printf '%s  %s\n' \
+  643a37f935e12aefc7b265c2de821444b1b92310cb84d3e523b13871d3ed88d6 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bootloader.bin" \
+  746955f95404d2dbf927a7d5c8ba7e2ce3980402c6d7e7dc27a625f780499e53 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.partitions.bin" \
+  f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-3.3.2/data/packages/esp32/hardware/esp32/3.3.2/tools/partitions/boot_app0.bin" \
+  b645f32578a25dd519d5f1bf2727be97f404204e445b72faf29f8ef6723f0b63 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bin" \
+  | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
+mkdir -p "$evidence"
+rm -f "$evidence/UPLOAD-OK"
+find "$upload_dir" -name '*_flashed.bin' -delete
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+)
 ```
 
-The device write:
+**B-core-3.3.2: boot check** (owner, read-only for flash). Runs only after `UPLOAD-OK`. Start it, then press RST once within 5 seconds:
 
 ```sh
-arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$HOME/code/esp32-lab/build/core-3.3.2/upload" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/upload.txt"
-```
-
-Fallback with identical writes, if `arduino-cli upload` rejects the input directory. It is the esptool command the upload recipe resolves to, minus the 3.3.13+ fast-reflash wrapper:
-
-```sh
-"$HOME/.cache/esp32-lab/arduino/core-3.3.2/data/packages/esp32/tools/esptool_py/5.1.0/esptool" --chip esp32s3 --port /dev/cu.usbserial-0001 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep 0x0 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-3.3.2/data/packages/esp32/hardware/esp32/3.3.2/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bin"
-```
-
-**B-core-3.3.2: boot check** (owner, read-only for flash). Start the capture, then press RST once within 5 seconds:
-
-```sh
-"$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/boot.txt" --seconds 20
+test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.2/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/boot.txt" --seconds 20
 grep -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/boot.txt"
 ```
 
@@ -238,7 +260,7 @@ grep -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/
 ```sh
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x190000 0x40000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/region.bin"
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x8000 0x1000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/table.bin"
-esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.partitions.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bin"
+esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-3.3.2/data/packages/esp32/hardware/esp32/3.3.2/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.bin"
 python3 "$HOME/code/esp32-lab/scripts/verify_readback.py" --table "$HOME/code/esp32-lab/build/core-3.3.2/upload/update_label_repro.ino.partitions.bin" --dump "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/region.bin" --dump-offset 0x190000 --log "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/run.txt" --device-table "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/table.bin" --expect-core 3.3.2
 python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/run.txt" > "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.2/summary.json"
 ```
@@ -248,36 +270,43 @@ python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab
 | | |
 |---|---|
 | FQBN | `esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400` |
-| Upload writes | bootloader 0x0000–0x4FFF, table 0x8000–0x8FFF, `boot_app0` 0xE000–0xFFFF, app 0x10000–0x5AFFF (306,400 B) |
-| App SHA-256 | `cb5bfe2b99c52133bc17d9e777bcabd69f3657c9bbdc509674c5e2c3204b95df` |
+| Upload recipe (resolved) | esptool 5.3.1, via `tools/flasher.py` (diff-based fast reflash; stale `*_flashed.bin` references are deleted first); `--chip esp32s3 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep`; no chip erase |
+| Writes | 0x0 bootloader 20,000 B → 0x0000–0x4FFF; 0x8000 table 3,072 B → 0x8000–0x8FFF; 0xE000 `boot_app0.bin` 8,192 B → 0xE000–0xFFFF; 0x10000 app 306,400 B → 0x10000–0x5AFFF |
 | Expected `DONE` | `ran=11 skipped=0 pass=4 fail=7 aborted=0` |
 | Expected read-back | `first` holds `case11`; the other three test partitions erased |
 
-**U-core-3.3.13: upload.** Owner approval required. Host preparation (no device):
+**U-core-3.3.13: upload.** Owner approval required. The block stops before writing if the port, the board's MAC or any of the four artifacts doesn't match, and prints `UPLOAD-OK` only if the uploader succeeded. Replace the `mac_file` placeholder with the private backup's `mac.txt`:
 
 ```sh
-mkdir -p "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13"
-cd "$HOME/code/esp32-lab/build/core-3.3.13/upload" && shasum -a 256 -c SHA256SUMS
-find "$HOME/code/esp32-lab/build/core-3.3.13/upload" -name '*_flashed.bin' -delete
-ls /dev/cu.usbserial-*
+(
+umask 077
+evidence="$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13"
+upload_dir="$HOME/code/esp32-lab/build/core-3.3.13/upload"
+mac_file="/ABSOLUTE/PATH/TO/PRIVATE/BACKUP/mac.txt"
+ports=( /dev/cu.usbserial-*(N) )
+if [[ ${#ports} -ne 1 || "$ports[1]" != /dev/cu.usbserial-0001 ]]; then echo "STOP: expected exactly one USB-UART, /dev/cu.usbserial-0001"; exit 1; fi
+echo "port ok: /dev/cu.usbserial-0001"
+expected_mac="$(grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' "$mac_file" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+device_macs="$(esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 --after hard-reset read-mac 2>&1 | grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' | tr '[:upper:]' '[:lower:]' | sort -u)"
+if [[ -z "$expected_mac" ]] || ! grep -Fqx "$expected_mac" <<< "$device_macs"; then echo "STOP: board MAC does not match the backup record"; exit 1; fi
+echo "MAC matches the backup record"
+printf '%s  %s\n' \
+  ac49562618058b86de5cb847ad0820731140d10ebb28753d3387a6849c90121b "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bootloader.bin" \
+  746955f95404d2dbf927a7d5c8ba7e2ce3980402c6d7e7dc27a625f780499e53 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.partitions.bin" \
+  f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-3.3.13/data/packages/esp32/hardware/esp32/3.3.13/tools/partitions/boot_app0.bin" \
+  cb5bfe2b99c52133bc17d9e777bcabd69f3657c9bbdc509674c5e2c3204b95df "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bin" \
+  | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
+mkdir -p "$evidence"
+rm -f "$evidence/UPLOAD-OK"
+find "$upload_dir" -name '*_flashed.bin' -delete
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+)
 ```
 
-The device write:
+**B-core-3.3.13: boot check** (owner, read-only for flash). Runs only after `UPLOAD-OK`. Start it, then press RST once within 5 seconds:
 
 ```sh
-arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$HOME/code/esp32-lab/build/core-3.3.13/upload" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/upload.txt"
-```
-
-Fallback with identical writes, if `arduino-cli upload` rejects the input directory. It is the esptool command the upload recipe resolves to, minus the 3.3.13+ fast-reflash wrapper:
-
-```sh
-"$HOME/.cache/esp32-lab/arduino/core-3.3.13/data/packages/esp32/tools/esptool_py/5.3.1/esptool" --chip esp32s3 --port /dev/cu.usbserial-0001 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep 0x0 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-3.3.13/data/packages/esp32/hardware/esp32/3.3.13/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bin"
-```
-
-**B-core-3.3.13: boot check** (owner, read-only for flash). Start the capture, then press RST once within 5 seconds:
-
-```sh
-"$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/boot.txt" --seconds 20
+test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/boot.txt" --seconds 20
 grep -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/boot.txt"
 ```
 
@@ -299,7 +328,7 @@ grep -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/
 ```sh
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x190000 0x40000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/region.bin"
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x8000 0x1000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/table.bin"
-esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.partitions.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bin"
+esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-3.3.13/data/packages/esp32/hardware/esp32/3.3.13/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.bin"
 python3 "$HOME/code/esp32-lab/scripts/verify_readback.py" --table "$HOME/code/esp32-lab/build/core-3.3.13/upload/update_label_repro.ino.partitions.bin" --dump "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/region.bin" --dump-offset 0x190000 --log "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/run.txt" --device-table "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/table.bin" --expect-core 3.3.13
 python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/run.txt" > "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-3.3.13/summary.json"
 ```
@@ -309,36 +338,43 @@ python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab
 | | |
 |---|---|
 | FQBN | `espressif:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400` |
-| Upload writes | bootloader 0x0000–0x4FFF, table 0x8000–0x8FFF, `boot_app0` 0xE000–0xFFFF, app 0x10000–0x5AFFF (306,336 B) |
-| App SHA-256 | `34c88adb0c19d9d94463e4288515a83784c9808092e04ea8c71d28de3a7cd215` |
+| Upload recipe (resolved) | esptool 5.3.1, via `tools/flasher.py` (diff-based fast reflash; stale `*_flashed.bin` references are deleted first); `--chip esp32s3 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep`; no chip erase |
+| Writes | 0x0 bootloader 20,000 B → 0x0000–0x4FFF; 0x8000 table 3,072 B → 0x8000–0x8FFF; 0xE000 `boot_app0.bin` 8,192 B → 0xE000–0xFFFF; 0x10000 app 306,336 B → 0x10000–0x5AFFF |
 | Expected `DONE` | `ran=11 skipped=0 pass=11 fail=0 aborted=0` |
 | Expected read-back | `second` holds `case11`; the other three test partitions erased |
 
-**U-patched-3.3.13: upload.** Owner approval required. Host preparation (no device):
+**U-patched-3.3.13: upload.** Owner approval required. The block stops before writing if the port, the board's MAC or any of the four artifacts doesn't match, and prints `UPLOAD-OK` only if the uploader succeeded. Replace the `mac_file` placeholder with the private backup's `mac.txt`:
 
 ```sh
-mkdir -p "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13"
-cd "$HOME/code/esp32-lab/build/patched-3.3.13/upload" && shasum -a 256 -c SHA256SUMS
-find "$HOME/code/esp32-lab/build/patched-3.3.13/upload" -name '*_flashed.bin' -delete
-ls /dev/cu.usbserial-*
+(
+umask 077
+evidence="$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13"
+upload_dir="$HOME/code/esp32-lab/build/patched-3.3.13/upload"
+mac_file="/ABSOLUTE/PATH/TO/PRIVATE/BACKUP/mac.txt"
+ports=( /dev/cu.usbserial-*(N) )
+if [[ ${#ports} -ne 1 || "$ports[1]" != /dev/cu.usbserial-0001 ]]; then echo "STOP: expected exactly one USB-UART, /dev/cu.usbserial-0001"; exit 1; fi
+echo "port ok: /dev/cu.usbserial-0001"
+expected_mac="$(grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' "$mac_file" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+device_macs="$(esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 --after hard-reset read-mac 2>&1 | grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' | tr '[:upper:]' '[:lower:]' | sort -u)"
+if [[ -z "$expected_mac" ]] || ! grep -Fqx "$expected_mac" <<< "$device_macs"; then echo "STOP: board MAC does not match the backup record"; exit 1; fi
+echo "MAC matches the backup record"
+printf '%s  %s\n' \
+  ac49562618058b86de5cb847ad0820731140d10ebb28753d3387a6849c90121b "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bootloader.bin" \
+  746955f95404d2dbf927a7d5c8ba7e2ce3980402c6d7e7dc27a625f780499e53 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.partitions.bin" \
+  f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/user/hardware/espressif/esp32/tools/partitions/boot_app0.bin" \
+  34c88adb0c19d9d94463e4288515a83784c9808092e04ea8c71d28de3a7cd215 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bin" \
+  | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
+mkdir -p "$evidence"
+rm -f "$evidence/UPLOAD-OK"
+find "$upload_dir" -name '*_flashed.bin' -delete
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "espressif:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+)
 ```
 
-The device write:
+**B-patched-3.3.13: boot check** (owner, read-only for flash). Runs only after `UPLOAD-OK`. Start it, then press RST once within 5 seconds:
 
 ```sh
-arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$HOME/code/esp32-lab/build/patched-3.3.13/upload" -b "espressif:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/upload.txt"
-```
-
-Fallback with identical writes, if `arduino-cli upload` rejects the input directory. It is the esptool command the upload recipe resolves to, minus the 3.3.13+ fast-reflash wrapper:
-
-```sh
-"$HOME/.cache/esp32-lab/arduino/core-3.3.13/data/packages/esp32/tools/esptool_py/5.3.1/esptool" --chip esp32s3 --port /dev/cu.usbserial-0001 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep 0x0 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/user/hardware/espressif/esp32/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bin"
-```
-
-**B-patched-3.3.13: boot check** (owner, read-only for flash). Start the capture, then press RST once within 5 seconds:
-
-```sh
-"$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/boot.txt" --seconds 20
+test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/boot.txt" --seconds 20
 grep -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/boot.txt"
 ```
 
@@ -360,7 +396,7 @@ grep -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/
 ```sh
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x190000 0x40000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/region.bin"
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x8000 0x1000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/table.bin"
-esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.partitions.bin" 0x10000 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bin"
+esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/patched-3.3.13/user/hardware/espressif/esp32/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.bin"
 python3 "$HOME/code/esp32-lab/scripts/verify_readback.py" --table "$HOME/code/esp32-lab/build/patched-3.3.13/upload/update_label_repro.ino.partitions.bin" --dump "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/region.bin" --dump-offset 0x190000 --log "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/run.txt" --device-table "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/table.bin" --expect-core 3.3.13
 python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/run.txt" > "$HOME/code/esp32-lab/private/evidence/update-partition-label/patched-3.3.13/summary.json"
 ```
@@ -370,36 +406,43 @@ python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab
 | | |
 |---|---|
 | FQBN | `esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400` |
-| Upload writes | bootloader 0x0000–0x4FFF, table 0x8000–0x8FFF, `boot_app0` 0xE000–0xFFFF, app 0x10000–0x6DFFF (383,008 B) |
-| App SHA-256 | `10293494e88083f69367e3f0619ea0fbc4a2ebf731ea88b3c2d9c219f1f0b202` |
+| Upload recipe (resolved) | esptool 5.3.1, via `tools/flasher.py` (diff-based fast reflash; stale `*_flashed.bin` references are deleted first); `--chip esp32s3 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep`; no chip erase |
+| Writes | 0x0 bootloader 20,096 B → 0x0000–0x4FFF; 0x8000 table 3,072 B → 0x8000–0x8FFF; 0xE000 `boot_app0.bin` 8,192 B → 0xE000–0xFFFF; 0x10000 app 383,008 B → 0x10000–0x6DFFF |
 | Expected `DONE` | `ran=11 skipped=0 pass=4 fail=7 aborted=0` |
 | Expected read-back | `first` holds `case11`; the other three test partitions erased |
 
-**U-core-4.0.0: upload.** Owner approval required. Host preparation (no device):
+**U-core-4.0.0: upload.** Owner approval required. The block stops before writing if the port, the board's MAC or any of the four artifacts doesn't match, and prints `UPLOAD-OK` only if the uploader succeeded. Replace the `mac_file` placeholder with the private backup's `mac.txt`:
 
 ```sh
-mkdir -p "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0"
-cd "$HOME/code/esp32-lab/build/core-4.0.0/upload" && shasum -a 256 -c SHA256SUMS
-find "$HOME/code/esp32-lab/build/core-4.0.0/upload" -name '*_flashed.bin' -delete
-ls /dev/cu.usbserial-*
+(
+umask 077
+evidence="$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0"
+upload_dir="$HOME/code/esp32-lab/build/core-4.0.0/upload"
+mac_file="/ABSOLUTE/PATH/TO/PRIVATE/BACKUP/mac.txt"
+ports=( /dev/cu.usbserial-*(N) )
+if [[ ${#ports} -ne 1 || "$ports[1]" != /dev/cu.usbserial-0001 ]]; then echo "STOP: expected exactly one USB-UART, /dev/cu.usbserial-0001"; exit 1; fi
+echo "port ok: /dev/cu.usbserial-0001"
+expected_mac="$(grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' "$mac_file" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+device_macs="$(esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 --after hard-reset read-mac 2>&1 | grep -Eio '([0-9a-f]{2}:){5}[0-9a-f]{2}' | tr '[:upper:]' '[:lower:]' | sort -u)"
+if [[ -z "$expected_mac" ]] || ! grep -Fqx "$expected_mac" <<< "$device_macs"; then echo "STOP: board MAC does not match the backup record"; exit 1; fi
+echo "MAC matches the backup record"
+printf '%s  %s\n' \
+  1e854abeb0d88ba8a5a26a13444a4b9bb3d2bdec478cd3401aec878bef4c19bc "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bootloader.bin" \
+  746955f95404d2dbf927a7d5c8ba7e2ce3980402c6d7e7dc27a625f780499e53 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.partitions.bin" \
+  f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0 "$HOME/.cache/esp32-lab/arduino/core-4.0.0/data/packages/esp32/hardware/esp32/4.0.0/tools/partitions/boot_app0.bin" \
+  10293494e88083f69367e3f0619ea0fbc4a2ebf731ea88b3c2d9c219f1f0b202 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bin" \
+  | shasum -a 256 -c || { echo "STOP: upload artifact checksum mismatch"; exit 1; }
+mkdir -p "$evidence"
+rm -f "$evidence/UPLOAD-OK"
+find "$upload_dir" -name '*_flashed.bin' -delete
+( set -o pipefail; arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$upload_dir" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$evidence/upload-$(date -u +%Y%m%dT%H%M%SZ).txt" ) && date -u +%Y-%m-%dT%H:%M:%SZ > "$evidence/UPLOAD-OK" && echo UPLOAD-OK
+)
 ```
 
-The device write:
+**B-core-4.0.0: boot check** (owner, read-only for flash). Runs only after `UPLOAD-OK`. Start it, then press RST once within 5 seconds:
 
 ```sh
-arduino-cli --config-file "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" upload "$HOME/code/esp32-lab/experiments/update-partition-label/update_label_repro" --input-dir "$HOME/code/esp32-lab/build/core-4.0.0/upload" -b "esp32:esp32:heltec_wifi_lora_32_V3:DebugLevel=debug,EraseFlash=none,UploadSpeed=230400" -p /dev/cu.usbserial-0001 -v 2>&1 | tee "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/upload.txt"
-```
-
-Fallback with identical writes, if `arduino-cli upload` rejects the input directory. It is the esptool command the upload recipe resolves to, minus the 3.3.13+ fast-reflash wrapper:
-
-```sh
-"$HOME/.cache/esp32-lab/arduino/core-4.0.0/data/packages/esp32/tools/esptool_py/5.3.1/esptool" --chip esp32s3 --port /dev/cu.usbserial-0001 --baud 230400 --before default-reset --after hard-reset write-flash -z --flash-mode keep --flash-freq keep --flash-size keep 0x0 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-4.0.0/data/packages/esp32/hardware/esp32/4.0.0/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bin"
-```
-
-**B-core-4.0.0: boot check** (owner, read-only for flash). Start the capture, then press RST once within 5 seconds:
-
-```sh
-"$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/boot.txt" --seconds 20
+test -f "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/UPLOAD-OK" && "$HOME/code/esp32-lab/scripts/capture-serial.sh" --config "$HOME/.cache/esp32-lab/arduino/core-4.0.0/arduino-cli.yaml" --port /dev/cu.usbserial-0001 --out "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/boot.txt" --seconds 20
 grep -E '^(INFO|PART|READY|SETUP_FAIL)' "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/boot.txt"
 ```
 
@@ -421,7 +464,7 @@ grep -E '^(RUN_START|RESULT|STATE|DONE)' "$HOME/code/esp32-lab/private/evidence/
 ```sh
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x190000 0x40000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/region.bin"
 esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 read-flash 0x8000 0x1000 "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/table.bin"
-esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.partitions.bin" 0x10000 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bin"
+esptool --chip esp32s3 -p /dev/cu.usbserial-0001 -b 230400 verify-flash 0x0 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bootloader.bin" 0x8000 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.partitions.bin" 0xe000 "$HOME/.cache/esp32-lab/arduino/core-4.0.0/data/packages/esp32/hardware/esp32/4.0.0/tools/partitions/boot_app0.bin" 0x10000 "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.bin"
 python3 "$HOME/code/esp32-lab/scripts/verify_readback.py" --table "$HOME/code/esp32-lab/build/core-4.0.0/upload/update_label_repro.ino.partitions.bin" --dump "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/region.bin" --dump-offset 0x190000 --log "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/run.txt" --device-table "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/table.bin" --expect-core 4.0.0
 python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/run.txt" > "$HOME/code/esp32-lab/private/evidence/update-partition-label/core-4.0.0/summary.json"
 ```
@@ -430,8 +473,8 @@ python3 "$HOME/code/esp32-lab/scripts/parse_serial_log.py" "$HOME/code/esp32-lab
 
 | Where | Indicator | Meaning | Response |
 |---|---|---|---|
-| U | esptool "No more data to read", "Failed to connect", or fewer than four "Hash of data verified" | Link or connection problem, possibly a partial write | Stop. The board stays recoverable through ROM download mode (hold PRG, tap RST, release PRG). A retry or a restore is a new approval. |
-| U | `shasum -c` fails | Build output changed since it was recorded | Stop; rebuild with `scripts/build-matrix.sh` and compare with PROVENANCE.md before asking for approval again. |
+| U | `STOP: ...` before the upload line | Port, MAC or artifact check failed; nothing was written | Report which check stopped it. For a checksum stop, rebuild with `scripts/build-matrix.sh` and compare with PROVENANCE.md before asking again. |
+| U | No `UPLOAD-OK` (esptool "No more data to read", "Failed to connect", fewer than four "Hash of data verified") | The uploader failed, possibly after a partial write | Stop: the B, R and V steps don't run. The board stays recoverable through ROM download mode (hold PRG, tap RST, release PRG). A retry or a restore is a new approval. |
 | B | `SETUP_FAIL reason=...` | Running table is not the test layout | Do not send the token. Report the reason; the sketch erases nothing in this state. |
 | B | `core=` differs from the variant | Wrong build uploaded | Stop and report. |
 | B | Nothing printed | Port, baud or no reset | Check that only one port exists, press RST during the capture; console is 115200 baud on UART0. |

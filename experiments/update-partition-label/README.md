@@ -121,7 +121,7 @@ DONE cases=11 ran=11 skipped=0 pass=4 fail=7 aborted=0
 - **On the device:** every case reads all four test partitions back completely.
 - **On the host,** read-only, after a run:
   - `esptool read-flash 0x190000 0x40000` (the four test partitions) and `read-flash 0x8000 0x1000` (the table sector);
-  - `esptool verify-flash` of bootloader, table and app against the uploaded build;
+  - `esptool verify-flash` of all four uploaded images (bootloader, table, the core's `boot_app0.bin`, app);
   - `scripts/verify_readback.py` checks that:
     - each test partition is erased or holds exactly one case pattern;
     - the device table equals the built `partitions.bin` (MD5 too);
@@ -139,12 +139,16 @@ DONE cases=11 ran=11 skipped=0 pass=4 fail=7 aborted=0
 
 Run `scripts/run-tests.sh`:
 - `repro_core.h` C++ tests (56 checks);
-- Python `unittest` (27 tests, including a cross-language check that the Python pattern and CRC-32 equal the C++ ones byte for byte);
+- Python `unittest` (40 tests). They include:
+  - a cross-language check that the Python pattern and CRC-32 equal the C++ ones byte for byte;
+  - the upload-recipe resolver;
+  - sandboxed runs of every U block from the hardware procedure (stub esptool and arduino-cli, no ports);
 - bats (28);
 - shellcheck and shfmt.
 
 **Targeted mutation checks** (2026-12-04, scratch copies):
-- 31 mutants of the layout guard, classifier, verdicts, CRC and read-back checks, plus 5 of the patched-environment guards.
+- 31 mutants of the layout guard, classifier, verdicts, CRC and read-back checks, 5 of the patched-environment guards, and 8 of the owner U-block gates (pipefail, port, MAC, checksum, marker, umask).
+- The U-block gate run found one gap: an empty MAC record together with an unreadable board. The guard was right; the test was missing and is now added.
 - All are killed except two equivalent mutants:
   - the classifier's case-number range check was redundant (0 already means "no header"; two digits cap at 99), so it was removed;
   - `judge()`'s `expectedIndex >= 0` term is implied by `patternCount == 1`.
