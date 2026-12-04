@@ -1,0 +1,9 @@
+# Test layout for update_label_repro. Needs at least 2 MB of flash (ends at 0x1D0000).
+# The only file system partitions are the four disposable test partitions; the sketch refuses to run otherwise.
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+factory,  app,  factory,  0x10000,  0x180000,
+first,    data, spiffs,   0x190000, 0x10000,
+second,   data, spiffs,   0x1A0000, 0x10000,
+fat,      data, fat,      0x1B0000, 0x10000,
+littlefs, data, littlefs, 0x1C0000, 0x10000,
