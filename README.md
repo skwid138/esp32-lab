@@ -12,8 +12,8 @@ Hardware reproduction of an Arduino-ESP32 regression: from 3.3.2, `Update.begin(
 
 | State | Status |
 |---|---|
-| Implemented | Reproduction sketch, test layout, host checks, isolated toolchains, patched-build override, hardware procedure |
-| Automatically validated | Host tests and builds; see [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
+| Implemented | Reproduction sketch with fail-closed layout guard, test layout, host checks, isolated toolchains (3.3.1, 3.3.2, 3.3.13, 4.0.0), patched 3.3.13 override, hardware procedure |
+| Automatically validated | All five variants build reproducibly; host tests pass (56 C++ checks, 27 Python tests, 28 bats tests); targeted mutation checks. See [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
 | Hardware-validated | **Not yet.** Every upload and run needs the owner's approval ([procedure](docs/update-partition-label-hardware-procedure.md)) |
 
 ## Layout
@@ -31,7 +31,12 @@ private/              ignored: backups, raw serial logs, read-backs (README only
 
 ```sh
 scripts/toolchain.sh install 3.3.1
-scripts/build-matrix.sh
+scripts/toolchain.sh install 3.3.2
+scripts/toolchain.sh install 3.3.13
+scripts/toolchain.sh install 4.0.0
+scripts/patched_env.py 3.3.13 --create-branch
+scripts/toolchain.sh cli patched-3.3.13 -- core update-index
+scripts/build-matrix.sh > build/matrix.json
 scripts/run-tests.sh
 ```
 
