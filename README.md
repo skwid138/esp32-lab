@@ -1,0 +1,44 @@
+# esp32-lab
+
+Small, reproducible ESP32 firmware experiments on disposable development boards.
+
+Each experiment keeps its portable source, synthetic fixtures, host checks and sanitized findings here. Toolchains, build outputs, backups and raw device evidence stay out of Git (see [CLAUDE.md](CLAUDE.md) and [private/README.md](private/README.md)).
+
+## Experiments
+
+### `update-partition-label`
+
+Hardware reproduction of an Arduino-ESP32 regression: from 3.3.2, `Update.begin()` ignores its `label` argument for file system updates, so `ArduinoOTA.setPartitionLabel()` has no effect and a labelled update writes the first partition of its type. See [experiments/update-partition-label/](experiments/update-partition-label/).
+
+| State | Status |
+|---|---|
+| Implemented | Reproduction sketch, test layout, host checks, isolated toolchains, patched-build override, hardware procedure |
+| Automatically validated | Host tests and builds; see [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
+| Hardware-validated | **Not yet.** Every upload and run needs the owner's approval ([procedure](docs/update-partition-label-hardware-procedure.md)) |
+
+## Layout
+
+```text
+experiments/<name>/   portable sketch(es), partitions.csv, PROVENANCE.md, experiment README
+scripts/              host tooling: isolated toolchains, builds, partition and read-back checks
+tests/                bats and unittest suites, host C++ tests for sketch logic
+docs/                 hardware procedures and validated findings
+private/              ignored: backups, raw serial logs, read-backs (README only is tracked)
+.project-plans/       ignored: local plans and private research
+```
+
+## Quick start (host only)
+
+```sh
+scripts/toolchain.sh install 3.3.1
+scripts/build-matrix.sh
+scripts/run-tests.sh
+```
+
+Toolchains live in `~/.cache/esp32-lab` (override with `ESP32LAB_CACHE`). Builds go to `build/`. Neither touches a device.
+
+## Boards
+
+| Board | Chip | Flash | Console | Role |
+|---|---|---|---|---|
+| Heltec WiFi LoRa 32 V3 | ESP32-S3 (QFN56) rev v0.2 | 8 MB | CP2102 USB-UART (UART0) | Disposable test board; a private verified full-flash backup exists |

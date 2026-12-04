@@ -1,0 +1,61 @@
+# Local project plans and private research (see CLAUDE.md)
+.project-plans/
+
+# macOS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# --- Private material (origin is a public repository) -----------------------
+# Flash backups, raw serial captures, flash read-backs, device identity notes
+# and configuration exports live under private/. Only its README is tracked.
+/private/*
+!/private/README.md
+
+# Defense in depth: flash images, read-backs and firmware binaries never go in
+# Git, even outside private/. If a small synthetic fixture is ever needed, add
+# a narrow negation next to the test that generates it.
+*.bin
+*.img
+*.elf
+*.map
+*.hex
+*.uf2
+
+# Build outputs. Arduino CLI builds go to /build/ (see scripts/build-matrix.sh);
+# sketch-folder build/ directories appear when binaries are exported.
+/build/
+**/build/
+
+# Isolated toolchains, if kept inside the working tree instead of
+# ~/.cache/esp32-lab (the default; see scripts/toolchain.sh).
+/.cache/
+/.toolchains/
+
+# Raw logs anywhere outside private/ are a mistake; keep them out of Git.
+*.log
+
+# Local secrets. Commit only sanitized *.example files.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Host test binaries
+/tests/host/out/
+
+# Editors and local tool settings
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json
