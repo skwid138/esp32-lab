@@ -2,7 +2,7 @@
 """check_partitions.py — validate an ESP32 partition table against a flash size.
 
 Reads a partitions CSV (gen_esp32part format) or a binary partition table
-(partitions.bin, or a 0xC00-byte read-back from flash offset 0x8000), checks
+(partitions.bin, or a read-back of the 0x8000-0x8FFF table sector), checks
 offsets, sizes, alignment, overlaps and the flash size, and optionally that it
 is the update-label test layout. Prints JSON (top-level "version": 1).
 

@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dump", type=Path, required=True, help="read-back covering the test partitions")
     parser.add_argument("--dump-offset", required=True, help="flash offset of the read-back's first byte, e.g. 0x190000")
     parser.add_argument("--log", type=Path, help="serial capture of the run")
-    parser.add_argument("--device-table", type=Path, help="read-back of 0xC00 bytes from 0x8000")
+    parser.add_argument("--device-table", type=Path, help="read-back of the table sector, 0x1000 bytes from 0x8000")
     args = parser.parse_args(argv)
 
     try:

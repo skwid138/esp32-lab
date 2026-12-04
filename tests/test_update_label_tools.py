@@ -193,7 +193,9 @@ class VerifyReadbackTest(unittest.TestCase):
 
     def test_affected_run_consistent(self):
         region = region_with({"first": 11})
-        rc, out = self.verify(region, run_log(region, 11, "spiffs_label_second", "first"), to_bin(self.entries))
+        # A read-back of the whole 0x8000-0x8FFF sector, as the procedure takes it.
+        sector = to_bin(self.entries).ljust(0x1000, b"\xff")
+        rc, out = self.verify(region, run_log(region, 11, "spiffs_label_second", "first"), sector)
         self.assertEqual(rc, 0, out["mismatches"])
         self.assertEqual([p["content"] for p in out["partitions"]], ["case11", "erased", "erased", "erased"])
         self.assertTrue(out["device_table"]["identical_entries"])
