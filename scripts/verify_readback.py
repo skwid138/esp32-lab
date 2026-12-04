@@ -63,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dump", type=Path, required=True, help="read-back covering the test partitions")
     parser.add_argument("--dump-offset", required=True, help="flash offset of the read-back's first byte, e.g. 0x190000")
     parser.add_argument("--log", type=Path, help="serial capture of the run")
+    parser.add_argument("--expect-core", help="core version the run must report, e.g. 3.3.1 (needs --log)")
     parser.add_argument("--device-table", type=Path, help="read-back of the table sector, 0x1000 bytes from 0x8000")
     args = parser.parse_args(argv)
 
@@ -134,7 +135,10 @@ def main(argv: list[str] | None = None) -> int:
             "runs_started": summary["runs_started"],
             "last_case": last.get("name") if last else None,
             "last_wrote": last.get("wrote") if last else None,
+            "run_core": summary["run_core"],
         }
+        if args.expect_core and summary["run_core"] != args.expect_core:
+            mismatches.append(f"log: run reports core {summary['run_core']}, expected {args.expect_core}")
         if not summary["complete"]:
             mismatches.append("log: no DONE line with aborted=0 after the last RUN_START")
         if summary["runs_started"] != 1:

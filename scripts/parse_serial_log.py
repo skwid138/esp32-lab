@@ -21,9 +21,9 @@ from pathlib import Path
 KEYS = {
     "INFO": {"sketch", "sketch_version", "core", "idf", "chip", "chip_rev", "flash_bytes", "ota_fs_cmd", "ota_fs_value"},
     "PART": {"label", "type", "subtype", "offset", "size"},
-    "READY": {"token"},
+    "READY": {"token", "core"},
     "SETUP_FAIL": {"reason"},
-    "RUN_START": {"cases"},
+    "RUN_START": {"cases", "core"},
     "RESULT": {
         "case", "name", "cmd", "cmd_value", "label", "expect", "begin", "write", "end",
         "err", "wrote", "other", "verdict", "reason", "pass",
@@ -63,6 +63,7 @@ def summarize(events: list[dict]) -> dict:
         "partitions": [e for e in events if e["kind"] == "PART"][-8:],
         "setup_fail": [e for e in events if e["kind"] == "SETUP_FAIL"][:1],
         "runs_started": len(starts),
+        "run_core": run[0].get("core") if run else None,
         "results": [e for e in run if e["kind"] == "RESULT"],
         "state": [e for e in run if e["kind"] == "STATE"],
         "done": done,

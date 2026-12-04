@@ -67,7 +67,7 @@ def run_log(region: bytes, last_case: int, last_name: str, wrote: str, aborted: 
     lines = ["ESP-ROM:esp32s3-20210327", "[   512][D][esp32-hal.c:1] noise", "INFO sketch=update_label_repro sketch_version=1 core=3.3.13"]
     lines += ["READY token=ERASE-TEST-PARTITIONS"]
     for _ in range(runs):
-        lines.append("RUN_START cases=11")
+        lines.append("RUN_START cases=11 core=3.3.13")
     lines.append(f"RESULT case={last_case} name={last_name} cmd=U_SPIFFS cmd_value=101 label=second expect=second begin=1 write=4096 end=1 err=0 wrote={wrote} other=0 verdict=X pass=0")
     offsets = {"first": 0x190000, "second": 0x1A0000, "fat": 0x1B0000, "littlefs": 0x1C0000}
     if not aborted:
@@ -154,9 +154,10 @@ class ParseSerialLogTest(unittest.TestCase):
         self.assertEqual(events[0]["wrote"], "first")
 
     def test_complete_only_with_unaborted_done_after_last_start(self):
-        events = psl.parse_lines(["RUN_START cases=11", "DONE cases=11 aborted=0", "RUN_START cases=11"])
+        events = psl.parse_lines(["RUN_START cases=11 core=3.3.1", "DONE cases=11 aborted=0", "RUN_START cases=11 core=3.3.2"])
         summary = psl.summarize(events)
         self.assertEqual(summary["runs_started"], 2)
+        self.assertEqual(summary["run_core"], "3.3.2")
         self.assertFalse(summary["complete"])
         self.assertFalse(psl.summarize(psl.parse_lines(["RUN_START cases=1", "DONE cases=1 aborted=1"]))["complete"])
         self.assertTrue(psl.summarize(psl.parse_lines(["RUN_START cases=1", "DONE cases=1 aborted=0"]))["complete"])
@@ -199,6 +200,19 @@ class VerifyReadbackTest(unittest.TestCase):
         self.assertEqual(rc, 0, out["mismatches"])
         self.assertEqual([p["content"] for p in out["partitions"]], ["case11", "erased", "erased", "erased"])
         self.assertTrue(out["device_table"]["identical_entries"])
+
+    def test_expect_core(self):
+        region = region_with({"first": 11})
+        log = run_log(region, 11, "spiffs_label_second", "first")
+        dump = self.tmp / "region.bin"
+        dump.write_bytes(bytes(region))
+        (self.tmp / "run.txt").write_text(log)
+        base = ["--table", str(self.table), "--dump", str(dump), "--dump-offset", "0x190000", "--log", str(self.tmp / "run.txt")]
+        rc, out, _ = run_main(vr, base + ["--expect-core", "3.3.13"])
+        self.assertEqual(rc, 0, out["mismatches"])
+        rc, out, _ = run_main(vr, base + ["--expect-core", "3.3.1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("log: run reports core 3.3.13, expected 3.3.1", out["mismatches"])
 
     def test_fixed_run_consistent(self):
         region = region_with({"second": 11})

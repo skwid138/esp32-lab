@@ -247,7 +247,7 @@ static bool runCase(unsigned caseNo, const Case &c, unsigned &passCount) {
 }
 
 static void runAll() {
-  Serial.printf("RUN_START cases=%u\n", kNumCases);
+  Serial.printf("RUN_START cases=%u core=%d.%d.%d\n", kNumCases, ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH);
   unsigned passCount = 0, skipped = 0, ran = 0;
   bool aborted = false;
   for (unsigned i = 0; i < kNumCases; i++) {
@@ -305,7 +305,9 @@ void loop() {
   }
   if (millis() - gLastPrompt >= 2000) {
     gLastPrompt = millis();
-    Serial.printf("READY token=%s\n", kRunToken);
+    // The core version repeats here because opening the port may not reset
+    // the board, so a capture can miss the boot-time INFO line.
+    Serial.printf("READY token=%s core=%d.%d.%d\n", kRunToken, ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH);
   }
   while (Serial.available() > 0) {
     char ch = (char)Serial.read();
