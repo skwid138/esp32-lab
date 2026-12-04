@@ -1,11 +1,13 @@
 # Local project plans and private research (see CLAUDE.md)
 .project-plans/
 
-# macOS metadata
+# OS metadata
 .DS_Store
 .AppleDouble
 .LSOverride
 ._*
+Thumbs.db
+desktop.ini
 
 # --- Private material (origin is a public repository) -----------------------
 # Flash backups, raw serial captures, flash read-backs, device identity notes
@@ -22,6 +24,11 @@
 *.map
 *.hex
 *.uf2
+
+# Compiler intermediates, wherever a build lands
+*.o
+*.a
+*.d
 
 # Build outputs. Arduino CLI builds go to /build/ (see scripts/build-matrix.sh);
 # sketch-folder build/ directories appear when binaries are exported.
@@ -54,8 +61,10 @@ __pycache__/
 # Host test binaries
 /tests/host/out/
 
-# Editors and local tool settings
+# Editors, temporary files and local tool settings
 .idea/
 .vscode/
 *.swp
+*~
+*.tmp
 .claude/settings.local.json
