@@ -13,7 +13,7 @@ Hardware reproduction of an Arduino-ESP32 regression: from 3.3.2, `Update.begin(
 | State | Status |
 |---|---|
 | Implemented | Reproduction sketch with fail-closed layout guard, test layout, host checks, isolated toolchains (3.3.1, 3.3.2, 3.3.13, 4.0.0), patched 3.3.13 override, hardware procedure |
-| Automatically validated | All five variants build reproducibly; host tests pass (56 C++ checks, 27 Python tests, 28 bats tests); targeted mutation checks. See [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
+| Automatically validated | All five variants build reproducibly. Each core's upload recipe was resolved, and all four upload images are checksummed. Host tests pass (56 C++ checks, 40 Python tests, 28 bats tests), including sandboxed runs of the owner upload blocks. Targeted mutation checks. See [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
 | Hardware-validated | **Not yet.** Every upload and run needs the owner's approval ([procedure](docs/update-partition-label-hardware-procedure.md)) |
 
 ## Layout
@@ -41,6 +41,10 @@ scripts/run-tests.sh
 ```
 
 Toolchains live in `~/.cache/esp32-lab` (override with `ESP32LAB_CACHE`). Builds go to `build/`. Neither touches a device.
+
+## Repository settings
+
+Owner actions for CodeQL and Dependabot: [docs/github-settings.md](docs/github-settings.md). License: MIT ([LICENSE](LICENSE)).
 
 ## Boards
 
