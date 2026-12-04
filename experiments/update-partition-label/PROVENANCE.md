@@ -149,3 +149,12 @@ Notes:
 - **Machine-specific checksums.** They are reproducible on this machine with these paths. A different checkout or cache path may change the binaries, since absolute source paths are embedded [I].
 - **`arduino-cli upload` not exercised.** It was not run against a device; the recipe above is resolved from properties, not observed.
 - **Earlier preview attempt.** An attempt to preview it with an `echo` recipe failed at port lookup: arduino-cli 1.6 resolves port metadata through serial discovery even with `-l serial`. It enumerated the system's serial ports but opened none, and it has not been repeated.
+
+## Package version vs runtime-reported version
+
+| Core package (`platform.txt`) | Runtime macro (`esp_arduino_version.h`) | Note |
+|---|---|---|
+| 3.3.1 | 3.3.0 | Upstream tag `3.3.1` sets `ESP_ARDUINO_VERSION_PATCH 0` [V]; owner-accepted exception; the control is not rebuilt |
+| 3.3.2 | 3.3.2 | |
+| 3.3.13 | 3.3.13 | |
+| 4.0.0 | 4.0.0 | |
