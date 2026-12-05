@@ -1,7 +1,7 @@
 # Provenance: update-partition-label builds
 
 > **Recorded:** 2026-12-04, macOS (arm64) host.
-> **States:** all builds below are **automatically validated** (they compile and pass the host checks). **None is hardware-validated.**
+> **States:** all builds below are **automatically validated** (they compile and pass the host checks). All five were also **run on hardware** on 2026-12-04 with exactly the artifacts listed here: the upload gate checked their SHA-256, and `verify-flash` matched them before and after each run. See [the results](../../docs/update-partition-label-results.md).
 
 ## Host tools
 
