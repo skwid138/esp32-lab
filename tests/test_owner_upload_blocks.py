@@ -117,9 +117,13 @@ class OwnerUploadBlockTest(unittest.TestCase):
             lines = block.strip().splitlines()
             self.assertEqual(lines[:2], ["(", "umask 077"], env)
             self.assertEqual(lines[-2:], [lines[-2], ")"], env)
-            self.assertTrue(lines[-2].endswith("&& echo UPLOAD-OK"), env)
-            self.assertIn("( set -o pipefail; arduino-cli ", lines[-2], env)
-            self.assertIn(f"| tee \"$evidence/upload-", lines[-2], env)
+            self.assertEqual(lines[-2], "echo UPLOAD-OK", env)
+            self.assertIn("( set -o pipefail; arduino-cli ", block, env)
+            self.assertIn(f"| tee \"$evidence/upload-", block, env)
+            for line in lines:
+                self.assertFalse(line.endswith("\\ "), env)
+            for prep in ('mkdir -p "$evidence" ||', 'rm -f "$evidence/UPLOAD-OK" ||', "-name '*_flashed.bin' -delete ||"):
+                self.assertIn(prep, block, env)
             order = [block.index(k) for k in ("ports=(", "read-mac", "shasum -a 256 -c", " upload ")]
             self.assertEqual(order, sorted(order), env)
             self.assertEqual(len(SUM_LINE.findall(block)), 4, env)
@@ -177,6 +181,28 @@ class OwnerUploadBlockTest(unittest.TestCase):
         self.assertIn("STOP: board MAC does not match", r.stdout)
         self.assertEqual(self.uploads(), 0)
         self.assertFalse(self.marker())
+
+    def test_failed_preparation_stops_the_upload(self):
+        def upload_dir():
+            d = self.home / "code/esp32-lab/build/core-3.3.1/upload"
+            d.mkdir(parents=True, exist_ok=True)
+            return d
+        cases = {
+            "evidence folder": lambda: (self.tmp / "evidence").write_text("a file, not a folder\n"),
+            "stale marker": lambda: ((self.tmp / "evidence/UPLOAD-OK").mkdir(parents=True),
+                                     (self.tmp / "evidence/UPLOAD-OK/keep").write_text("x")),
+            "fast-reflash reference": lambda: ((upload_dir() / "app_flashed.bin").mkdir(),
+                                               (upload_dir() / "app_flashed.bin/keep").write_text("x")),
+        }
+        for name, prepare in cases.items():
+            with self.subTest(case=name):
+                self.setUp()
+                prepare()
+                r = self.run_block("core-3.3.1")
+                self.assertNotEqual(r.returncode, 0, name)
+                self.assertIn("STOP:", r.stdout, name)
+                self.assertEqual(self.uploads(), 0, name)
+                self.assertNotEqual(r.stdout.rstrip().splitlines()[-1], "UPLOAD-OK", name)
 
     def test_failed_upload_is_not_masked_by_tee(self):
         r = self.run_block("core-3.3.1", upload_rc=2)
