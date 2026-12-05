@@ -8,13 +8,13 @@ Each experiment keeps its portable source, synthetic fixtures, host checks and s
 
 ### `update-partition-label`
 
-Hardware reproduction of an Arduino-ESP32 regression: from 3.3.2, `Update.begin()` ignores its `label` argument for file system updates, so `ArduinoOTA.setPartitionLabel()` has no effect and a labelled update writes the first partition of its type. See [experiments/update-partition-label/](experiments/update-partition-label/) and the [hardware results](docs/update-partition-label-results.md).
+Hardware reproduction of an Arduino-ESP32 regression. From 3.3.2, `Update.begin()` ignores its `label` argument for file system updates. The command alone picks the partition: the first one its subtype search finds (for `U_FLASHFS`, the first SPIFFS, then FAT, then LittleFS partition). `ArduinoOTA.setPartitionLabel()` relies on that label, so from the source it is expected to have no effect. See [experiments/update-partition-label/](experiments/update-partition-label/) and the [hardware results](docs/update-partition-label-results.md).
 
 | State | Status |
 |---|---|
 | Implemented | Reproduction sketch with fail-closed layout guard, test layout, host checks, isolated toolchains (3.3.1, 3.3.2, 3.3.13, 4.0.0), patched 3.3.13 override, hardware procedure |
-| Automatically validated | All five variants build reproducibly. Each core's upload recipe was resolved, and all four upload images are checksummed. Host tests pass (56 C++ checks, 40 Python tests, 28 bats tests), including sandboxed runs of the owner upload blocks. Targeted mutation checks. See [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
-| Hardware-validated | **Yes, on one board** (Heltec WiFi LoRa 32 V3, 2026-12-04, owner-run per the [procedure](docs/update-partition-label-hardware-procedure.md)). The regression reproduced on 3.3.2, 3.3.13 and 4.0.0. The 3.3.1 control honours the label. The patched 3.3.13 build passes all 11 cases. Every run's independent read-back was consistent, and the board's original firmware was restored and verified. Not run: the fix on 4.0.0 or `master` (same `Updater.cpp`, inferred), ArduinoOTA over a network, other chips. See [results](docs/update-partition-label-results.md) |
+| Automatically validated | All five variants build reproducibly. Each core's upload recipe was resolved, and all four upload images are checksummed. Host tests pass (56 C++ checks, 41 Python tests, 28 bats tests), including sandboxed runs of the owner upload blocks. Targeted mutation checks. See [PROVENANCE.md](experiments/update-partition-label/PROVENANCE.md) |
+| Hardware-validated | **Yes, on one board** (Heltec WiFi LoRa 32 V3, 2026-12-04, owner-run per the [procedure](docs/update-partition-label-hardware-procedure.md)). The regression reproduced on 3.3.2, 3.3.13 and 4.0.0: labelled `U_SPIFFS` and `U_FLASHFS` requests, made as direct `Update.begin()` calls, all wrote the first SPIFFS partition. The 3.3.1 control honours the label. The patched 3.3.13 build passes all 11 cases. Every run's independent read-back was consistent, and the board's original firmware was restored and verified. Not run: the fix on 4.0.0 or `master` (same `Updater.cpp`, inferred), an ArduinoOTA network transfer, dedicated `U_FATFS`, other chips. See [results](docs/update-partition-label-results.md) |
 
 ## Layout
 

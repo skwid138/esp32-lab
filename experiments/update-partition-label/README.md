@@ -12,8 +12,8 @@ Hardware reproduction of an Arduino-ESP32 regression: `UpdateClass::begin(size, 
   - 3.3.3 adds `(void)label;` (#11920).
 
   `Updater.cpp` is byte-identical at 3.3.13, 4.0.0 and `master` `6793dff` [V `cmp`, 2026-12-04].
-- **ArduinoOTA.** It passes command 100 for an `espota -s` upload: `U_SPIFFS` in 3.3.1, `U_FLASHFS` from 3.3.2 [V source]. Calling `Update.begin()` directly with that value reproduces the ArduinoOTA path without a network.
-- **Status.** The bug is source-verified and **reproduced on hardware** (2026-12-04, one Heltec WiFi LoRa 32 V3). The patched 3.3.13 build fixes it on the same board. See [results](../../docs/update-partition-label-results.md).
+- **ArduinoOTA.** It passes command 100 for an `espota -s` upload: `U_SPIFFS` in 3.3.1, `U_FLASHFS` from 3.3.2 [V source]. Calling `Update.begin()` directly with that value and a label makes the same call ArduinoOTA makes, without a network transfer. What ArduinoOTA itself does over the network stays an inference from source.
+- **Status.** The bug is source-verified and **reproduced on hardware** (2026-12-04, one Heltec WiFi LoRa 32 V3). On the affected releases, labelled `U_SPIFFS` and `U_FLASHFS` calls wrote the first SPIFFS partition whatever the label. The patched 3.3.13 build fixes it on the same board. See [results](../../docs/update-partition-label-results.md).
 
 ## Files
 
@@ -75,7 +75,7 @@ Expected outcomes were inferred from the source [I] before any run. On 2026-12-0
 | 11 | spiffs_label_second | U_SPIFFS | second | second | correct | **wrong: first** | correct |
 
 Notes on the table:
-- **Skipped cases.** 3.3.1 has no `U_FLASHFS` or `U_LITTLEFS`, so cases 4–6 are skipped.
+- **Skipped cases.** 3.3.1 has no `U_FLASHFS` or `U_LITTLEFS`, so cases 4–6 are skipped. A skipped case is reported without erasing or writing anything, so 3.3.1 evaluates 11 cases but runs the erase-and-update cycle for 8.
 - **Case 3 is not discriminating.** It is the unlabelled positive control for the OTA command.
 - **Cases 7–9 on 3.3.1** document that release's fallback for unmatched labels, which bears on the maintainers' policy choice.
 
@@ -139,7 +139,7 @@ DONE cases=11 ran=11 skipped=0 pass=4 fail=7 aborted=0
 
 Run `scripts/run-tests.sh`:
 - `repro_core.h` C++ tests (56 checks);
-- Python `unittest` (40 tests). They include:
+- Python `unittest` (41 tests). They include:
   - a cross-language check that the Python pattern and CRC-32 equal the C++ ones byte for byte;
   - the upload-recipe resolver;
   - sandboxed runs of every U block from the hardware procedure (stub esptool and arduino-cli, no ports);
