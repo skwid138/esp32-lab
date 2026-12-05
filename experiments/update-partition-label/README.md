@@ -13,7 +13,7 @@ Hardware reproduction of an Arduino-ESP32 regression: `UpdateClass::begin(size, 
 
   `Updater.cpp` is byte-identical at 3.3.13, 4.0.0 and `master` `6793dff` [V `cmp`, 2026-12-04].
 - **ArduinoOTA.** It passes command 100 for an `espota -s` upload: `U_SPIFFS` in 3.3.1, `U_FLASHFS` from 3.3.2 [V source]. Calling `Update.begin()` directly with that value reproduces the ArduinoOTA path without a network.
-- **Status.** The bug is source-verified, not yet runtime-reproduced.
+- **Status.** The bug is source-verified and **reproduced on hardware** (2026-12-04, one Heltec WiFi LoRa 32 V3). The patched 3.3.13 build fixes it on the same board. See [results](../../docs/update-partition-label-results.md).
 
 ## Files
 
@@ -25,7 +25,7 @@ Hardware reproduction of an Arduino-ESP32 regression: `UpdateClass::begin(size, 
 | `patch/update-honour-partition-label.diff` | Proposed fix (plain diff, no author metadata). Applies to 3.3.13, 4.0.0 and `master` |
 | `PROVENANCE.md` | Toolchains, revisions, options, artifact SHA-256s, reproduction commands |
 
-Hardware procedure: [docs/update-partition-label-hardware-procedure.md](../../docs/update-partition-label-hardware-procedure.md).
+Hardware procedure: [docs/update-partition-label-hardware-procedure.md](../../docs/update-partition-label-hardware-procedure.md). Hardware results: [docs/update-partition-label-results.md](../../docs/update-partition-label-results.md).
 
 ## Test layout
 
@@ -58,7 +58,7 @@ The pattern is 16 ASCII bytes `UPDLABEL CASE nn` followed by a case-dependent ra
 
 ## Cases and expected results
 
-Expected outcomes are inferred from the source [I], not yet observed [HW]. "Contract" means the label selects its partition, and an unmatched label fails with `UPDATE_ERROR_NO_PARTITION` (10). That is the owner's preferred policy; the maintainers decide.
+Expected outcomes were inferred from the source [I] before any run. On 2026-12-04 every cell below, and both summary rows, matched on hardware ([results](../../docs/update-partition-label-results.md)). The one version caveat: the 3.3.1 package reports `core=3.3.0` at runtime. "Contract" means the label selects its partition, and an unmatched label fails with `UPDATE_ERROR_NO_PARTITION` (10). That is the owner's preferred policy; the maintainers decide.
 
 | # | Name | Command | Label | Contract | 3.3.1 | 3.3.2, 3.3.13, 4.0.0 | Patched 3.3.13 |
 |---|---|---|---|---|---|---|---|
@@ -84,7 +84,7 @@ Notes on the table:
 | Expected `DONE` | `ran=8 skipped=3 pass=5 fail=3` | `ran=11 skipped=0 pass=4 fail=7` | `ran=11 skipped=0 pass=11 fail=0` |
 | Final state (read-back) | `second` = case11 | `first` = case11 | `second` = case11 |
 
-On affected releases, a Debug-level build also logs the Updater's own choice, e.g. `SPIFFS Partition: first` (3.3.1's `U_SPIFFS` branch has no such log).
+On affected releases, a Debug-level build also logs the Updater's own choice, e.g. `SPIFFS Partition: first` (3.3.1's `U_SPIFFS` branch has no such log). The hardware runs logged exactly that.
 
 ## Output format
 
@@ -156,7 +156,7 @@ Run `scripts/run-tests.sh`:
 
 ## Limitations
 
-- **[HW]** Nothing here has run on a board yet. The expected results above are inferences from source.
+- **Hardware scope.** One board (ESP32-S3 rev v0.2, 8 MB), one run per variant. Other targets were not run. See [results](../../docs/update-partition-label-results.md), Limitations.
 - **Debug level.** The builds use Core Debug Level "Debug" so the Updater logs its choice. That changes logging, not Updater behaviour [I].
 - **Patched build scope.** The patched build exists for 3.3.13 only. 4.0.0 has the same `Updater.cpp` [V], so the result transfers [I].
 - **Machine-specific checksums.** They are reproducible for these toolchains and build paths (`SOURCE_DATE_EPOCH` pinned). Other paths may change the binaries, because absolute source paths are embedded [I].
