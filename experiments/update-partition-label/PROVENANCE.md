@@ -102,7 +102,7 @@ Each upload directory holds a `SHA256SUMS` of all four images the upload writes,
 ## Upload recipe (resolved per core)
 
 **How it was resolved** [V, 2026-12-04]:
-- For each environment, `scripts/build-matrix.sh` runs `arduino-cli compile --show-properties=expanded`, with the same isolated config and FQBN and `--build-path` set to the upload directory. `arduino-cli upload --input-dir` sets `build.path` to that directory too [I, arduino-cli behaviour; not exercised against a device].
+- For each environment, `scripts/build-matrix.sh` runs `arduino-cli compile --show-properties=expanded`, with the same isolated config and FQBN and `--build-path` set to the upload directory. `arduino-cli upload --input-dir` sets `build.path` to that directory too. That was [I] when the recipe was resolved. It was exercised on 2026-12-04 by the owner's uploads, whose esptool output matches the resolved recipe (see Limitations).
 - This resolves the recipe from that core's own `platform.txt` and `boards.txt`. `--show-properties` was checked not to modify the directory.
 - `scripts/upload_recipe.py` expands the tool pattern and lists every write.
 
@@ -147,8 +147,13 @@ Notes:
 ## Limitations
 
 - **Machine-specific checksums.** They are reproducible on this machine with these paths. A different checkout or cache path may change the binaries, since absolute source paths are embedded [I].
-- **`arduino-cli upload` not exercised.** It was not run against a device; the recipe above is resolved from properties, not observed.
-- **Earlier preview attempt.** An attempt to preview it with an `echo` recipe failed at port lookup: arduino-cli 1.6 resolves port metadata through serial discovery even with `-l serial`. It enumerated the system's serial ports but opened none, and it has not been repeated.
+- **`arduino-cli upload` exercised on hardware (2026-12-04).** The owner ran it for all five environments. The recipe above was resolved from properties before that. Each upload's esptool output matched it [V hw]:
+  - the bundled esptool version (5.1.0, or 5.3.1 behind `flasher.py` from 3.3.13);
+  - `--baud 230400 --before default-reset --after hard-reset write-flash --flash-mode keep`;
+  - exactly four writes at 0x0, 0x8000, 0xE000 and 0x10000, sized as in Artifacts.
+
+  See [the results](../../docs/update-partition-label-results.md).
+- **Earlier preview attempt.** An attempt to preview it with an `echo` recipe failed at port lookup: arduino-cli 1.6 resolves port metadata through serial discovery even with `-l serial`. It enumerated the system's serial ports but opened none. It was not repeated; the real uploads above superseded it.
 
 ## Package version vs runtime-reported version
 
