@@ -91,7 +91,7 @@ How to read the table:
   - case 11: `U_SPIFFS` with label `second`.
 - **Cases 1–4 don't discriminate.** They pass no label, or a label that names the partition the command's search finds first anyway (`first`; `littlefs`, the only LittleFS partition). They are positive controls, so their passes on the affected releases say nothing about label handling.
 - **3.3.1 falls back to `fat` for unmatched labels** (cases 7–9), with success reported. Case 8 included: its label names an existing partition, but of another subtype. This bears on the maintainers' choice between failing and falling back.
-- **The patch** sends every label to its partition, across subtypes for `U_FLASHFS` (cases 5, 6 and 10). It rejects unmatched labels in `begin()`, before anything is written.
+- **The patch** sent every tested `U_SPIFFS` and `U_FLASHFS` label to its partition, across subtypes for `U_FLASHFS` (cases 5, 6 and 10). It rejects unmatched labels in `begin()`, before anything is written. Its `U_FATFS` and `U_LITTLEFS` lines are the same one-word change, not discriminated here.
 
 ### Verdicts that occurred
 
