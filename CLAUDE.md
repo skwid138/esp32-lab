@@ -5,7 +5,7 @@ A general-purpose ESP32 engineering lab: small, reproducible firmware experiment
 Start here:
 - [README.md](README.md): status, validation table, layout.
 - [CONTEXT.md](CONTEXT.md): domain glossary. Use its terms.
-- Open GitHub issues, once the repository is published: approved scope.
+- Open GitHub issues: approved scope.
 - On the owner's machine, `.project-plans/` (git-ignored): plans and private research.
 
 This is not a Cardputer worktree, not a product repository for one board, and not an arduino-esp32 fork.
@@ -32,9 +32,16 @@ The owner decides direction. The agent owns engineering execution of **approved*
 - **Stop on surprises.** If a precondition fails or a result changes the risk, stop before writing and report. Never retry or roll back a destructive step automatically.
 - **Agents don't access serial ports or devices** unless the owner delegates a named operation. Prepare the commands; the owner runs them.
 
-## Publication (owner approval required)
+## Publication
 
-- No push to any remote until the owner confirms the publication scope. `origin` is public.
+- `origin` is public. The owner confirmed the publication scope on 2026-12-04:
+  - project scaffolding and conventions;
+  - portable experiment source and tests;
+  - synthetic fixtures;
+  - build, inspection and verification scripts;
+  - toolchain and dependency pins;
+  - sanitized findings and documentation.
+- Within that scope, normal branches, atomic commits, pushes, issues and PRs in this repository are authorized, under the conventions and approval boundaries here.
 - No upstream issues, comments, PRs, forks or posts without separate approval.
 - No GitHub settings changes, CI workflows or new repositories without approval.
 
@@ -45,7 +52,10 @@ The owner decides direction. The agent owns engineering execution of **approved*
   - keys, credentials, Wi-Fi details;
   - Meshtastic or MeshCore configuration, exports, channels, messages or node data;
   - GPS tracks or other personal data;
-  - flash images, flash read-backs or raw serial logs.
+  - flash images, flash read-backs or raw serial logs;
+  - personal paths or private backup references;
+  - firmware binaries, build outputs or toolchain caches;
+  - private research, plans, upstream issue drafts or confidential findings.
 
   That covers code, docs, fixtures, issues, PR bodies and review artifacts.
 - Private material goes in `private/` (ignored; see [private/README.md](private/README.md)) or outside the repository. Tracked findings are sanitized summaries: `RESULT` lines, checksums of synthetic data, versions.
@@ -106,7 +116,7 @@ The owner decides direction. The agent owns engineering execution of **approved*
 ## Git workflow
 
 - Conventional Commits, small and atomic.
-- Branch from `main` as `<type>/<issue>-<slug>` once issues exist. The initial scaffold was committed directly to the unpublished `main`.
+- Branch from `main` as `<type>/<issue>-<slug>`, or `<type>/<slug>` when no issue fits. The initial scaffold was committed directly to `main` before publication.
 - Never override `core.hooksPath` or use `--no-verify`. No force pushes or history rewrites of published branches.
 - Link PRs with `Closes #N` only when merging fully satisfies the issue; otherwise `Refs #N`. Don't close hardware-dependent issues because code builds.
 
