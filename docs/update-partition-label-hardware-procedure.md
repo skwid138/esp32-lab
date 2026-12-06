@@ -1,6 +1,6 @@
 # Hardware procedure: update-partition-label on a Heltec WiFi LoRa 32 V3
 
-> **Status:** prepared 2026-12-04, **not run**. Nothing here has touched a device.
+> **Status:** prepared 2026-12-04. Run by the owner on 2026-12-04: all five variants, then the restore. Results: [update-partition-label-results.md](update-partition-label-results.md).
 > **Who runs it:** the owner runs every device command. Each upload (`U-*`), each run (`R-*`) and the restore (`X-restore`) is a separate owner approval. An approval never covers a retry, a rollback or the next variant.
 > **Builds:** [PROVENANCE.md](../experiments/update-partition-label/PROVENANCE.md). **Design and expected results:** [experiment README](../experiments/update-partition-label/README.md).
 

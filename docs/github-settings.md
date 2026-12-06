@@ -1,6 +1,11 @@
 # GitHub settings: owner actions
 
 > **Date:** 2026-12-04. Recommendations only. The agent changed no GitHub settings and added no workflows or Dependabot configuration.
+> **Status (2026-12-05)** [V, read-only `gh api`]:
+> - the repository is public;
+> - CodeQL default setup is configured for `c-cpp` and `python` and runs on pull requests;
+> - Dependabot vulnerability alerts are enabled;
+> - there is still no `.github/` directory, so no workflows and no `dependabot.yml`.
 > **Repository languages so far:** C/C++ (Arduino sketch `.ino`, `repro_core.h`, host test `.cpp`), Python (standard library scripts and tests), Bash (scripts, bats tests). No GitHub Actions workflows, package manifests or submodules.
 
 ## CodeQL: default setup, Python plus C/C++ without a build
